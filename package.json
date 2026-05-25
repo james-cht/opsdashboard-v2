@@ -10,17 +10,26 @@
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-		"dev:local": "vite dev --port 3000 --host 0.0.0.0"
+		"dev:local": "vite dev --port 3000 --host 0.0.0.0",
+		"db:migrate": "node scripts/db-migrate.mjs",
+		"db:migrate:pg": "DATABASE_URL=$DATABASE_URL node scripts/db-migrate.mjs",
+		"db:reset": "rm -f data/nextops.db && node scripts/db-migrate.mjs"
 	},
 	"devDependencies": {
 		"@sveltejs/kit": "^2.16.0",
 		"@sveltejs/vite-plugin-svelte": "^4.0.0",
+		"@types/bcryptjs": "^2.4.6",
+		"@types/better-sqlite3": "^7.6.12",
+		"@types/pg": "^8.11.10",
 		"svelte": "^5.0.0",
 		"typescript": "^5.5.0",
 		"vite": "^5.4.0",
 		"@sveltejs/adapter-cloudflare": "^4.8.1"
 	},
 	"dependencies": {
-		"hono": "^4.6.0"
+		"bcryptjs": "^2.4.3",
+		"better-sqlite3": "^11.9.1",
+		"hono": "^4.6.0",
+		"pg": "^8.13.3"
 	}
 }

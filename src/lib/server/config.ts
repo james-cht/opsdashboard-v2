@@ -36,6 +36,11 @@ export interface AppConfig {
   // ── Auth ────────────────────────────────────────────────────
   jwtSecret:           string;   // HMAC signing secret for session tokens
   authEnabled:         boolean;  // false = bypass auth (dev mode)
+
+  // ── Database ─────────────────────────────────────────────────
+  // postgres://... → PostgreSQL  |  (unset) → SQLite ./data/nextops.db
+  databaseUrl:         string;
+  sqlitePath:          string;
 }
 
 // Cloudflare Workers environment binding type
@@ -59,6 +64,9 @@ export type Env = {
   // Auth
   JWT_SECRET?:             string;
   AUTH_ENABLED?:           string;
+  // Database
+  DATABASE_URL?:           string;
+  SQLITE_PATH?:            string;
 };
 
 // ── Default production values ──────────────────────────────
@@ -85,6 +93,9 @@ const DEFAULTS: AppConfig = {
 
   jwtSecret:           'nextops-dev-secret-change-in-prod',
   authEnabled:         true,
+
+  databaseUrl:         '',
+  sqlitePath:          './data/nextops.db',
 };
 
 /** Build config from Cloudflare Worker env bindings */
@@ -121,5 +132,8 @@ export function buildConfig(env: Env): AppConfig {
 
     jwtSecret:           s(env.JWT_SECRET,           DEFAULTS.jwtSecret),
     authEnabled:         b(env.AUTH_ENABLED,         DEFAULTS.authEnabled),
+
+    databaseUrl:         s(env.DATABASE_URL,         DEFAULTS.databaseUrl),
+    sqlitePath:          s(env.SQLITE_PATH,          DEFAULTS.sqlitePath),
   };
 }

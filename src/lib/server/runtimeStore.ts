@@ -1,50 +1,80 @@
 // ============================================================
-// NEXTOPS – Runtime Config Store
-// In-memory overrides that survive across requests within the
-// same Worker instance but reset on redeploy/restart.
-// v4.3: difyApiKey runtime override
-// v4.4: proxy config runtime override (https + http proxy)
+// NEXTOPS v2 – Runtime Config Store (DB-backed)
+// Persists runtime overrides in the app_settings table.
+// Replaces the in-memory module-level variables.
 // ============================================================
+import { getDb } from './db/index.js'
 
-// ── Dify API key override ─────────────────────────────────────
-let _difyApiKey = ''
+// ── Internal helpers ──────────────────────────────────────────
+async function getSetting(key: string): Promise<string | null> {
+  const db = await getDb()
+  const rows = await db.query<{ value: string }>(
+    'SELECT value FROM app_settings WHERE key = ?', [key]
+  )
+  return rows[0]?.value ?? null
+}
 
-export function getRuntimeDifyKey(): string { return _difyApiKey }
-export function setRuntimeDifyKey(key: string): void {
-  _difyApiKey = key.trim()
-  console.log(`[runtimeStore] difyApiKey ${_difyApiKey ? 'SET (' + _difyApiKey.slice(0, 6) + '…)' : 'CLEARED'}`)
+async function setSetting(key: string, value: string): Promise<void> {
+  const db = await getDb()
+  const ts = new Date().toISOString()
+  await db.exec(
+    `INSERT INTO app_settings (key,value,updated_at) VALUES (?,?,?)
+     ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
+    [key, value, ts]
+  )
+}
+
+// ── Dify API key ──────────────────────────────────────────────
+
+export async function getRuntimeDifyKey(): Promise<string> {
+  return (await getSetting('dify_api_key')) ?? ''
+}
+
+export async function setRuntimeDifyKey(key: string): Promise<void> {
+  const trimmed = key.trim()
+  await setSetting('dify_api_key', trimmed)
+  console.log(`[runtimeStore] difyApiKey ${trimmed ? 'SET (' + trimmed.slice(0, 6) + '…)' : 'CLEARED'}`)
 }
 
 // ── Proxy config ──────────────────────────────────────────────
 export interface ProxyConfig {
-  enabled:   boolean   // master switch — default OFF
-  httpsProxy: string   // e.g. "https://proxy.corp.local:8080"  (for HTTPS targets)
-  httpProxy:  string   // e.g. "http://proxy.corp.local:8080"   (for HTTP targets)
-  noProxy:    string   // comma-separated hostnames to bypass   e.g. "localhost,127.0.0.1"
+  enabled:    boolean
+  httpsProxy: string
+  httpProxy:  string
+  noProxy:    string
 }
 
-const _defaultProxy: ProxyConfig = {
-  enabled:    false,
-  httpsProxy: '',
-  httpProxy:  '',
-  noProxy:    'localhost,127.0.0.1',
-}
-
-let _proxy: ProxyConfig = { ..._defaultProxy }
-
-export function getProxyConfig(): ProxyConfig { return { ..._proxy } }
-
-export function setProxyConfig(cfg: Partial<ProxyConfig>): void {
-  _proxy = {
-    ..._proxy,
-    ...cfg,
-    // Always keep defaults for noProxy if cleared
-    noProxy: cfg.noProxy ?? _proxy.noProxy,
+export async function getProxyConfig(): Promise<ProxyConfig> {
+  const db = await getDb()
+  const rows = await db.query<{ key: string; value: string }>(
+    `SELECT key,value FROM app_settings WHERE key IN ('proxy_enabled','proxy_https','proxy_http','proxy_no_proxy')`
+  )
+  const map: Record<string, string> = {}
+  for (const r of rows) map[r.key] = r.value
+  return {
+    enabled:    map['proxy_enabled']  === 'true',
+    httpsProxy: map['proxy_https']    ?? '',
+    httpProxy:  map['proxy_http']     ?? '',
+    noProxy:    map['proxy_no_proxy'] ?? 'localhost,127.0.0.1',
   }
-  console.log(`[runtimeStore] proxy ${_proxy.enabled ? 'ENABLED httpsProxy=' + _proxy.httpsProxy : 'DISABLED'}`)
 }
 
-export function resetProxyConfig(): void {
-  _proxy = { ..._defaultProxy }
+export async function setProxyConfig(cfg: Partial<ProxyConfig>): Promise<void> {
+  const current = await getProxyConfig()
+  const merged: ProxyConfig = {
+    enabled:    cfg.enabled    ?? current.enabled,
+    httpsProxy: cfg.httpsProxy ?? current.httpsProxy,
+    httpProxy:  cfg.httpProxy  ?? current.httpProxy,
+    noProxy:    cfg.noProxy    ?? current.noProxy,
+  }
+  await setSetting('proxy_enabled',  String(merged.enabled))
+  await setSetting('proxy_https',    merged.httpsProxy)
+  await setSetting('proxy_http',     merged.httpProxy)
+  await setSetting('proxy_no_proxy', merged.noProxy)
+  console.log(`[runtimeStore] proxy ${merged.enabled ? 'ENABLED httpsProxy=' + merged.httpsProxy : 'DISABLED'}`)
+}
+
+export async function resetProxyConfig(): Promise<void> {
+  await setProxyConfig({ enabled: false, httpsProxy: '', httpProxy: '', noProxy: 'localhost,127.0.0.1' })
   console.log('[runtimeStore] proxy config RESET to defaults')
 }

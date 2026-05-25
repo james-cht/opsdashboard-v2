@@ -31,3 +31,9 @@ vite.config.ts.timestamp-*
 
 # Wrangler local state
 .wrangler/
+
+# SQLite runtime data
+/data/
+*.db
+*.db-shm
+*.db-wal
